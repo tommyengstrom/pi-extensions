@@ -451,6 +451,37 @@ test("a switch during a tool preserves its nested call, then changes the automat
   }
 });
 
+test("switching from restricted mode to Normal makes bash usable on the very next request", async () => {
+  const f = await fixture();
+  try {
+    const session = f.runtime.session;
+    const toggle = session.extensionRunner.getShortcuts({}).get("alt+m");
+    assert.ok(toggle);
+    const ctx = { ...session.extensionRunner.createContext(), mode: "tui" as const };
+    await toggle.handler(ctx); // Normal → Explain
+    await toggle.handler(ctx); // Explain → Plan
+    const args = { command: "printf shell-available" };
+    f.queueTool("bash", args);
+    await session.prompt("Check the shell.");
+    const blocked = session.messages.findLast((m) => m.role === "toolResult");
+    assert.ok(blocked?.role === "toolResult" && blocked.isError);
+    assert.match(JSON.stringify(blocked.content), /Plan mode blocks 'bash'/);
+
+    await toggle.handler(ctx);
+    assertStatus(f, "[Normal]");
+    const next = f.requests.length;
+    f.queueTool("bash", args);
+    await session.prompt("Now?");
+    assert.deepEqual(toolNames(f.requests[next]), [...normalTools].sort());
+    assert.doesNotMatch(getCurrentSystemPrompt(f.requests[next]), /Only these tools are permitted|PLAN MODE ACTIVE/);
+    const result = session.messages.findLast((m) => m.role === "toolResult");
+    assert.ok(result?.role === "toolResult" && !result.isError);
+    assert.match(JSON.stringify(result.content), /shell-available/);
+  } finally {
+    await f.dispose();
+  }
+});
+
 test("leaving Explain during a terminating tool does not start another call", async () => {
   const started = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();

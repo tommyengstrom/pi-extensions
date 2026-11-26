@@ -29,6 +29,14 @@
             EDITOR = "vi";
             VISUAL = "vi";
 
+            # Boxed's noninteractive Bash hook replaces PATH, hiding the flake's
+            # tools from nested `bun run` scripts. Leave other Bash hooks alone.
+            shellHook = ''
+              if [ "''${BASH_ENV:-}" = /tmp/boxed-bash-env ]; then
+                unset BASH_ENV
+              fi
+            '';
+
             # Bun manages dependencies/scripts; Pi and build/test tools use Node 26.
             packages = with pkgs; [
               nodejs_26
